@@ -1,7 +1,7 @@
 // Native Pikabu Games adapter. No Yandex, VK or Android SDKs are loaded.
 (function () {
   'use strict';
-  const keys = ['sharoboy_me', 'sharoboy_ws', 'sharoboy_vol', 'sharoboy_arena', 'kruglyaki_guide_v1'];
+  const keys = ['sharoboy_me', 'sharoboy_ws', 'sharoboy_vol', 'sharoboy_arena', 'kruglyaki_training_v1'];
   const cache = new Map();
   const handlers = new Map();
   let sdk = null, initialized = null, readySent = false, conflict = false;
@@ -114,4 +114,15 @@
     }
   });
   window.KRPikabu = { initialize, ready, shim };
+  window.KRRoom = {
+    inviteLink: code => `https://m984tkv6dd-debug.github.io/kruglyaki-vk/pikabu/#room=${code}`,
+    async copy(text) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) { return false; }
+    },
+    async share(url) {
+      if (!navigator.share) return false;
+      await navigator.share({ title: 'Кругляки', url });
+      return true;
+    },
+  };
 })();

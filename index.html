@@ -5,10 +5,40 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Кругляки</title>
 <style>
-  html,body{margin:0;height:100%;background:#0d1020;overflow:hidden;touch-action:none;
+  html,body{margin:0;height:100%;background:#0d1020;overflow:hidden;
     user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-  #code{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none;font:bold 40px Verdana,sans-serif;text-align:center;
-    letter-spacing:8px;text-transform:uppercase;width:260px;padding:10px;border-radius:14px;border:3px solid #f5c518;background:#1b1f3a;color:#fff;outline:none;z-index:2}
+  #code{width:100%;box-sizing:border-box;font:bold 26px Verdana,sans-serif;text-align:center;
+    letter-spacing:6px;text-transform:uppercase;padding:10px;border-radius:12px;border:2px solid #f5c518;background:#1b1f3a;color:#fff}
+  #c{width:100%;height:100%;touch-action:none}
+  .game-panel{position:fixed;inset:0;z-index:1;display:grid;justify-items:center;align-items:safe center;overflow:auto;box-sizing:border-box;
+    padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+    font:16px/1.4 Verdana,sans-serif;color:#fff;touch-action:pan-y;overscroll-behavior:contain}
+  .game-panel[hidden],.game-panel [hidden]{display:none}
+  .game-panel article{box-sizing:border-box;width:min(100%,440px);display:grid;gap:10px;padding:clamp(12px,3vw,24px);
+    border:1px solid #625980;border-radius:20px;background:#13172aee;text-align:center}
+  .game-panel h1{margin:0;color:#ffe066;font-size:clamp(22px,5vw,38px);line-height:1.12}
+  .game-panel p{margin:0;color:#e2ddf3;overflow-wrap:anywhere}
+  .panel-actions{display:grid;gap:8px}
+  .game-panel button{min-height:42px;padding:8px 12px;border:0;border-radius:10px;background:#343959;color:#fff;font:inherit;font-weight:bold;cursor:pointer}
+  .game-panel button:hover{background:#444a70}
+  .game-panel button.primary{background:#f5c518;color:#1b1b2f}
+  .game-panel button.primary:hover{background:#ffd644}
+  .game-panel button:disabled{cursor:default;opacity:.55}
+  .game-panel :focus-visible{outline:2px solid #ffe066;outline-offset:2px}
+  #room-number{font:bold clamp(26px,8vw,42px) Verdana,sans-serif;color:#ffe066;letter-spacing:.19em;user-select:text;-webkit-user-select:text}
+  #room-copy{box-sizing:border-box;width:100%;padding:8px;color:#fff;background:#242846;border:1px solid #767296;border-radius:8px}
+  #training-panel{inset:0 0 auto;overflow:visible;pointer-events:none;padding:8px}
+  #training-panel article{gap:4px;padding:8px 12px;pointer-events:auto}
+  #training-panel h1{font-size:clamp(15px,3.4vw,22px)}
+  #training-panel p{font-size:clamp(13px,2.7vw,16px)}
+  #training-panel .panel-actions{display:flex;flex-wrap:wrap;justify-content:center;margin-top:4px}
+  #training-panel button{min-height:36px;font-size:14px}
+  #training-panel button small{display:block;font-weight:normal}
+  @media (max-height:430px) {
+    #training-panel article{padding:4px 8px}
+    #training-panel .panel-actions:has(button[data-exit-training]){position:absolute;right:8px;top:6px;margin:0}
+    #training-panel button[data-exit-training]{font-size:12px;padding:4px 8px}
+  }
   #aname{position:fixed;left:50%;top:8px;transform:translateX(-50%);display:none;font:bold 18px Verdana,sans-serif;text-align:center;
     width:240px;padding:6px 10px;border-radius:10px;border:2px solid #f5c518;background:#1b1f3a;color:#fff;outline:none;z-index:2}
   #ws{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:none;width:min(920px,96vw);max-height:94vh;overflow:auto;box-sizing:border-box;
@@ -41,7 +71,24 @@
 <canvas id="c" tabindex="0"></canvas>
 <div id="ws"></div>
 <input id="aname" maxlength="18" placeholder="Название арены">
-<input id="code" maxlength="5" autocomplete="off" spellcheck="false" placeholder="КОД">
+<section id="menu-panel" class="game-panel" aria-labelledby="menu-title" hidden>
+  <article>
+    <h1 id="menu-title"></h1>
+    <p id="menu-description"></p>
+    <output id="room-number" aria-label="Код комнаты" hidden></output>
+    <input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Код комнаты" placeholder="КОД" hidden>
+    <input id="room-copy" type="text" readonly aria-label="Текст для копирования" hidden>
+    <p id="menu-status" role="status"></p>
+    <div id="menu-actions" class="panel-actions"></div>
+  </article>
+</section>
+<section id="training-panel" class="game-panel" aria-labelledby="training-title" hidden>
+  <article>
+    <h1 id="training-title"></h1>
+    <p id="training-instruction" aria-live="polite"></p>
+    <div id="training-actions" class="panel-actions"></div>
+  </article>
+</section>
 <script>
 (() => {
 'use strict';
@@ -51,12 +98,15 @@ const W = 1280, H = 720, G = 1700, WIN_ROUNDS = 5, SUDDEN = 35;
 // арены крупнее экрана: мир 1600×900, камера показывает его целиком (шарики относительно арены меньше)
 const AW = 1600, AH = 900, DY = AH - H, FY = 680 + DY, AK = AW / W;
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-let S = 1, DPR = 1;
+let S = 1, DPR = 1, frameWidth = 0, frameHeight = 0, viewX = 0, viewY = 0;
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
-  S = Math.min(innerWidth / W, innerHeight / H);
-  cv.style.width = W * S + 'px'; cv.style.height = H * S + 'px';
-  cv.width = Math.round(W * S * DPR); cv.height = Math.round(H * S * DPR);
+  frameWidth = Math.max(1, cv.clientWidth);
+  frameHeight = Math.max(1, cv.clientHeight);
+  S = Math.min(frameWidth / W, frameHeight / H);
+  viewX = (frameWidth - W * S) / 2;
+  viewY = (frameHeight - H * S) / 2;
+  cv.width = Math.round(frameWidth * DPR); cv.height = Math.round(frameHeight * DPR);
 }
 addEventListener('resize', resize); resize();
 
@@ -69,17 +119,17 @@ const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 // ---------- ввод ----------
 const keys = new Set(), pressed = new Set();
 addEventListener('keydown', e => {
-  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (e.target.matches?.('input, textarea, button')) return;
   if (!keys.has(e.code)) pressed.add(e.code);
   keys.add(e.code);
-  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab','Enter'].includes(e.code)) e.preventDefault();
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter'].includes(e.code)) e.preventDefault();
   audio.unlock();
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => { keys.clear(); mouse.down = false; mouse.right = false; });
 
 const mouse = { x: W / 2, y: H / 2, down: false, right: false, rightPressed: false, clicked: false, used: false };
-function toGame(cx, cy) { const r = cv.getBoundingClientRect(); return { x: (cx - r.left) / S, y: (cy - r.top) / S }; }
+function toGame(cx, cy) { const r = cv.getBoundingClientRect(); return { x: (cx - r.left - viewX) / S, y: (cy - r.top - viewY) / S }; }
 cv.addEventListener('mousemove', e => { const p = toGame(e.clientX, e.clientY); mouse.x = p.x; mouse.y = p.y; mouse.used = true; });
 cv.addEventListener('mousedown', e => {
   audio.unlock(); cv.focus();
@@ -101,7 +151,22 @@ const TB = {
 };
 const touches = new Map(); // id -> {role, x, y}
 const touchPressed = new Set();
+const portraitControls = () => viewY >= 72;
+function touchButton(key) {
+  if (!portraitControls()) return TB[key];
+  const r = Math.min(30, frameWidth / 14);
+  const x = { left: r + 12, right: r * 3 + 24, block: frameWidth - r * 3 - 24, jump: frameWidth - r - 12, pause: frameWidth - 28 }[key];
+  const y = key === 'pause' ? Math.min(viewY - 24, 34) : viewY + H * S + Math.min(viewY - r - 12, 74);
+  return { x: (x - viewX) / S, y: (y - viewY) / S, r: (key === 'pause' ? 18 : r) / S, label: TB[key].label };
+}
 function touchRole(x, y) {
+  if (portraitControls()) {
+    for (const k of ['left', 'right', 'jump', 'block', 'pause']) {
+      const b = touchButton(k);
+      if (Math.hypot(x - b.x, y - b.y) <= b.r + 4 / S) return k;
+    }
+    return x >= 0 && x <= W && y >= 0 && y <= H ? 'aim' : null;
+  }
   for (const k of ['jump','block','pause']) { const b = TB[k]; if (Math.hypot(x - b.x, y - b.y) < b.r + 14) return k; }
   if (x < W * 0.33 && y > H * 0.45) return x < (TB.left.x + TB.right.x) / 2 ? 'left' : 'right';
   return 'aim';
@@ -119,7 +184,7 @@ function onTouch(e, type) {
     } else if (type === 'move') {
       const o = touches.get(t.identifier); if (!o) continue;
       o.x = p.x; o.y = p.y;
-      if (o.role === 'left' || o.role === 'right') o.role = p.x < (TB.left.x + TB.right.x) / 2 ? 'left' : 'right';
+      if (o.role === 'left' || o.role === 'right') o.role = p.x < (touchButton('left').x + touchButton('right').x) / 2 ? 'left' : 'right';
     } else touches.delete(t.identifier);
   }
 }
@@ -993,7 +1058,7 @@ function killPlayer(p, fell) {
 }
 
 // ---------- игровой цикл и состояние ----------
-const game = { arenaMode: (() => { try { const v = localStorage.getItem('sharoboy_arena'); return v === 'random' || v === 'fixed' ? v : 'mix'; } catch (e) { return 'mix'; } })(), ff: true, scene: 'menu', mode: 'solo', diff: 'normal', demo: true, phase: 'countdown', t: 0, paused: false, sdkPause: false,
+const game = { arenaMode: (() => { try { const v = localStorage.getItem('sharoboy_arena'); return v === 'random' || v === 'fixed' ? v : 'mix'; } catch (e) { return 'mix'; } })(), ff: true, scene: 'menu', mode: 'solo', diff: 'easy', demo: true, phase: 'countdown', t: 0, paused: false, sdkPause: false,
   lastLevel: -1, winner: null, picker: null, offer: [], sel: 0, botChoice: -1, ui: [] };
 const PALETTE = ['#3fd0c9', '#ff7a45', '#b48cff', '#ffd23f', '#5be37d', '#ff5fa2', '#5aa9ff', '#e8e8e8'];
 const COLORS = PALETTE;
@@ -1020,6 +1085,7 @@ function teamLabel(team) {
 }
 
 function newMatch(mode, opts = {}) {
+  trainingPanel.hidden = true;
   if (!opts.levels) game.testArena = false;
   game.levels = opts.levels || (mode === 'demo' ? LEVELS.slice() : activeLevels());
   game.netCards = null;
@@ -1032,7 +1098,7 @@ function newMatch(mode, opts = {}) {
   game.arrowsTaken = slots.some(s => s.ctl === 'arrows');
   if (mode !== 'demo') game.lastSlots = slots;
   players = slots.map((s, i) => new Player(i, sanitizeLook(s.look, { name: 'Игрок ' + (i + 1), col: i }), s.ctl));
-  game.lobby = null; codeInput(false);
+  game.lobby = null; game.menuMore = false; codeInput(false);
   if (mode === 'demo') for (const p of players) for (let i = 0; i < 2; i++) { p.cards.push(pick(CARDS)); p.recalc(); }
   startRound();
 }
@@ -1098,6 +1164,90 @@ function choose(i) {
   nextPick();
 }
 
+// ---------- первый запуск ----------
+const trainingPanel = document.getElementById('training-panel');
+const trainingTitle = document.getElementById('training-title');
+const trainingInstruction = document.getElementById('training-instruction');
+const trainingActions = document.getElementById('training-actions');
+const trainingKey = 'kruglyaki_training_v1';
+const trainingStartX = 390 * AK, trainingFloorY = 570 + DY;
+let trainingDone = false;
+try { trainingDone = localStorage.getItem(trainingKey) === 'done'; } catch (e) {}
+let trainingStep = 0, trainingDevice = null;
+const trainingHints = [
+  ['Пройди несколько шагов клавишами A и D.', 'Пройди несколько шагов кнопками ◀ и ▶.'],
+  ['Нажми Пробел, чтобы прыгнуть.', 'Нажми ▲, чтобы прыгнуть.'],
+  ['Наведи мышь на мишень и нажми левую кнопку.', 'Коснись мишени на арене, чтобы выстрелить.'],
+  ['Нажми левый Shift или правую кнопку мыши, чтобы включить щит.', 'Нажми ◯, чтобы включить щит.'],
+  ['После проигранного раунда можно выбрать карту. Попробуй сейчас.'],
+  ['Движение, прыжок, выстрел, щит и карты освоены. В обычном матче нужно выиграть 5 раундов.'],
+];
+function panelButton(label, action, primary = false) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label; b.classList.toggle('primary', primary);
+  b.addEventListener('click', () => { audio.unlock(); sfx.tick(); action(); });
+  return b;
+}
+function startTraining() {
+  game.scene = 'training'; game.phase = 'training'; game.paused = false;
+  game.arrowsTaken = false; game.lobby = null;
+  game.levels = [{ ...LEVELS[0], name: 'Тренировочная арена', rects: [[0, trainingFloorY - DY, W, 150]] }];
+  setLevel(0);
+  const player = new Player(0, profile, 'mouse');
+  player.st.edgeImmune = true;
+  player.spawn(trainingStartX, trainingFloorY - player.r);
+  players = [player]; bullets = []; parts = []; pops = []; rings = []; touches.clear();
+  trainingPanel.hidden = false; trainingDevice = null;
+  showTrainingStep(0);
+  cv.focus();
+}
+function showTrainingStep(step) {
+  trainingStep = step;
+  trainingTitle.textContent = step < 5 ? `Тренировка ${step + 1}/5` : 'Тренировка пройдена';
+  trainingDevice = isTouch;
+  trainingInstruction.textContent = trainingHints[step][Number(isTouch)] || trainingHints[step][0];
+  trainingActions.replaceChildren();
+  if (step === 4) {
+    for (const card of [CARDS[0], CARDS[1]]) {
+      const b = panelButton(card.name, () => {
+        const p = players[0];
+        p.cards.push(card); p.recalc(); p.st.edgeImmune = true; p.ammo = p.st.ammo;
+        trainingDone = true;
+        try { localStorage.setItem(trainingKey, 'done'); } catch (e) {}
+        sfx.card(); showTrainingStep(5); trainingActions.querySelector('button').focus();
+      });
+      const desc = document.createElement('small'); desc.textContent = card.desc; b.append(desc);
+      trainingActions.append(b);
+    }
+  } else if (step === 5) {
+    trainingActions.append(panelButton('Бой с ботом', () => newMatch('solo'), true), panelButton('В меню', () => newMatch('demo')));
+  } else {
+    const b = panelButton('В меню', () => newMatch('demo'));
+    b.dataset.exitTraining = '';
+    trainingActions.append(b);
+  }
+}
+function updateTraining(dt) {
+  if (pressed.has('Escape')) { newMatch('demo'); return; }
+  if (trainingDevice !== isTouch) showTrainingStep(trainingStep);
+  const p = players[0], input = humanInput(p, 'p1');
+  input.fire = input.fire && trainingStep === 2;
+  input.block = input.block && trainingStep === 3;
+  if (trainingStep === 0) input.jump = false;
+  now += dt;
+  fxUpdate(dt, dt);
+  updatePlayer(p, dt, input);
+  updateBullets(dt);
+  if (trainingStep === 0 && Math.abs(p.x - trainingStartX) >= 65) showTrainingStep(1);
+  else if (trainingStep === 1 && p.vy < -100) {
+    const target = new Player(1, { name: 'Мишень', col: (profile.col + 1) % PALETTE.length, eyes: 0, hat: 0 }, 'remote');
+    target.r = 34; target.spawn(p.x + (p.x < AW / 2 ? 235 : -235), trainingFloorY - target.r);
+    players.push(target); showTrainingStep(2);
+  } else if (trainingStep === 2 && players[1].hp < players[1].maxHp) {
+    players.pop(); bullets = []; showTrainingStep(3);
+  } else if (trainingStep === 3 && p.blockT > 0) showTrainingStep(4);
+}
+
 let lastT = performance.now();
 function frame(t) {
   let dt = Math.min(.033, (t - lastT) / 1000); lastT = t;
@@ -1115,8 +1265,10 @@ function update(dt) {
   if (pressed.has('KeyM')) { audio.muted = !audio.muted; audio.setMute(); }
   if (game.scene === 'game' && (pressed.has('Escape') || pressed.has('KeyP') || touchPressed.has('pause')) && game.phase !== 'matchEnd') game.paused = !game.paused;
   if (game.sdkPause) return;
+  if (game.scene === 'training') { updateTraining(dt); return; }
   handleUI();
   if (game.scene === 'arenaEdit') { aeUpdate(); return; }
+  if (game.scene === 'menu' || game.scene === 'workshop') return;
   if (game.testArena && game.scene === 'game' && pressed.has('Escape')) { game.paused = false; game.testArena = false; arenaEditor(ae.idx); game.scene = 'arenaEdit'; level = arenaLevel(ae.d); return; }
   if (net.role === 'guest') { guestUpdate(dt); return; }
   if (game.paused && game.scene === 'game' && !net.role) return;
@@ -1211,36 +1363,9 @@ function handleUI() {
 function buildUI() {
   game.ui = [];
   if (game.scene === 'arenaEdit') aeButtons();
-  else if (game.scene === 'workshop') {}
   else if (game.scene === 'menu' && game.lobby === 'local') localButtons();
-  else if (game.scene === 'menu' && game.lobby) {
-    const x = W / 2 - 190, w = 380;
-    if (game.lobby === 'choose') {
-      button(x, 280, w, 64, 'Создать комнату', netHost, true);
-      button(x, 358, w, 64, 'Войти по коду', () => { game.lobby = 'join'; net.status = ''; codeInput(true); });
-      button(x, 436, w, 56, 'Мой шарик', () => openWorkshop('look', 'online'));
-      button(x, 500, w, 56, 'Назад', netLeave);
-    } else if (game.lobby === 'join') {
-      button(x, 420, w, 64, 'Подключиться', () => netJoin(codeEl.value), true);
-      button(x, 498, w, 56, 'Назад', () => { netClose(); game.lobby = 'choose'; codeInput(false); });
-    } else if (game.lobby === 'host') {
-      const ok = net.guests.some(g => g.ready);
-      button(x, 410, w, 60, ok ? 'Начать бой' : 'Ждём хотя бы одного друга', hostStart, ok);
-      button(x, 480, 186, 48, 'Боты: ' + (net.fillBots ? 'да' : 'нет'), () => { net.fillBots = !net.fillBots; });
-      button(x + 194, 480, 186, 48, 'По своим: ' + (game.ff ? 'вкл' : 'выкл'), () => { game.ff = !game.ff; });
-      button(x, 540, w, 52, 'Отмена', () => { netClose(); game.lobby = 'choose'; });
-    } else button(x, 498, w, 56, game.lobby === 'waiting' ? 'Выйти' : 'Отмена', () => { netClose(); game.lobby = 'choose'; });
-  } else if (game.scene === 'menu') {
-    const x = W / 2 - 190, w = 380;
-    button(x, 280, w, 58, 'Играть', openLocal, true);
-    button(x, 348, w, 58, 'Онлайн с друзьями', () => { game.lobby = 'choose'; net.status = ''; });
-    button(x, 416, 186, 52, 'Мой шарик', () => openWorkshop('look', 'menu'));
-    button(x + 194, 416, 186, 52, 'Мастерская', () => openWorkshop());
-    button(x, 478, 186, 48, 'Бот: ' + BOT[game.diff].name, () => { const k = Object.keys(BOT); game.diff = k[(k.indexOf(game.diff) + 1) % k.length]; });
-    button(x + 194, 478, 186, 48, 'Звуки: ' + volText('s'), () => audio.nextVol('s'));
-    button(x + 194, 534, 186, 44, 'Музыка: ' + volText('m'), () => audio.nextVol('m'));
-    button(x, 534, 186, 44, 'Арены: ' + ARENA_MODES[game.arenaMode || 'mix'], () => { const k = Object.keys(ARENA_MODES); game.arenaMode = k[(k.indexOf(game.arenaMode || 'mix') + 1) % k.length]; try { localStorage.setItem('sharoboy_arena', game.arenaMode); } catch (e) {} });
-  } else if (game.paused) {
+  else if (game.scene !== 'game') return;
+  else if (game.paused) {
     button(W / 2 - 170, 300, 340, 64, 'Продолжить', () => { game.paused = false; }, true);
     button(W / 2 - 170, 380, 166, 56, 'Звуки: ' + volText('s'), () => audio.nextVol('s'));
     button(W / 2 + 4, 380, 166, 56, 'Музыка: ' + volText('m'), () => audio.nextVol('m'));
@@ -1264,7 +1389,8 @@ function buildUI() {
 }
 // Enter в меню = первая кнопка
 addEventListener('keydown', e => {
-  if (e.code !== 'Enter' || e.repeat) return;
+  if (e.code !== 'Enter' || e.repeat || e.target.matches?.('input, textarea, button')) return;
+  if (!menuPanel.hidden) { menuActions.querySelector('button:not(:disabled)')?.click(); return; }
   if (game.scene === 'menu' || game.paused || (game.phase === 'matchEnd' && game.t > .8)) { const b = game.ui[0]; if (b) { sfx.tick(); b.fn(); } }
 });
 
@@ -1288,11 +1414,14 @@ function shade(hex, f) {
 
 function draw() {
   buildUI();
-  ctx.setTransform(S * DPR, 0, 0, S * DPR, 0, 0);
+  syncMenu();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const backdrop = ctx.createLinearGradient(0, 0, frameWidth, frameHeight);
+  backdrop.addColorStop(0, level.sky[0]); backdrop.addColorStop(1, level.sky[1]);
+  ctx.fillStyle = backdrop; ctx.fillRect(0, 0, cv.width / DPR, cv.height / DPR);
+  ctx.setTransform(S * DPR, 0, 0, S * DPR, viewX * DPR, viewY * DPR);
   const sx = shake ? rnd(-shake, shake) : 0, sy = shake ? rnd(-shake, shake) : 0;
   // фон
-  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, level.sky[0]); g.addColorStop(1, level.sky[1]);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   for (const d of decor) { ctx.fillStyle = `rgba(255,255,255,${d.a})`; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 7); ctx.fill(); }
   if (game.scene === 'arenaEdit') { aeDraw(); drawButtons(); return; }
   if (game.scene !== 'arenaEdit') drawBackdrop();
@@ -1327,7 +1456,11 @@ function draw() {
 
   if (game.scene === 'arenaEdit') { aeDraw(); drawButtons(); return; }
   if (game.scene === 'workshop') { ctx.fillStyle = 'rgba(8,10,25,.6)'; ctx.fillRect(0, 0, W, H); return; }
-  if (game.scene === 'menu') { game.lobby ? drawLobby() : drawMenu(); drawButtons(); return; }
+  if (game.scene === 'menu') {
+    if (game.lobby === 'local') { ctx.fillStyle = 'rgba(8,10,25,.7)'; ctx.fillRect(0, 0, W, H); drawLocalSetup(); drawButtons(); }
+    return;
+  }
+  if (game.scene === 'training') { if (isTouch && trainingStep < 4) drawTouch(); return; }
   drawHUD();
   if (isTouch && game.phase !== 'pick' && game.phase !== 'matchEnd' && !game.paused) drawTouch();
   if (game.phase === 'countdown') { const n = Math.ceil(2.4 - game.t); text(n > 0 && n <= 3 ? String(n) : '', W / 2, H / 2 - 40, 110); text(level.name, W / 2, H / 2 + 40, 26, 'rgba(255,255,255,.8)'); }
@@ -1602,11 +1735,12 @@ function drawHUD() {
 }
 function drawTouch() {
   for (const k of ['left', 'right', 'jump', 'block', 'pause']) {
-    const b = TB[k], on = [...touches.values()].some(t => t.role === k);
+    if (game.scene === 'training' && (k === 'pause' || (k === 'jump' && trainingStep === 0) || (k === 'block' && trainingStep !== 3))) continue;
+    const b = touchButton(k), on = [...touches.values()].some(t => t.role === k);
     ctx.fillStyle = on ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.14)';
     ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.stroke();
-    text(b.label, b.x, b.y + 2, k === 'pause' ? 18 : 34, 'rgba(255,255,255,.85)');
+    text(b.label, b.x, b.y + 2, b.r * .62, 'rgba(255,255,255,.85)');
   }
   const t = touchState().aim;
   if (t) { ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(t.x, t.y, 22, 0, 7); ctx.stroke(); }
@@ -1702,19 +1836,6 @@ function drawMatchEnd() {
   text(w ? (lbl.startsWith('команда') ? 'Победила ' + lbl : 'Победил: ' + lbl) : 'Конец', W / 2, 230, lbl.length > 16 ? 54 : 72, w ? w.color : '#fff');
   text(players.map(p => p.wins).join(' : '), W / 2, 315, 44);
   if (net.role === 'guest' && game.t > .8) text('Хост решает: играть дальше или новый матч', W / 2, 410, 22, 'rgba(255,255,255,.75)', 'center', 'normal');
-}
-function drawMenu() {
-  ctx.fillStyle = 'rgba(8,10,25,.55)'; ctx.fillRect(0, 0, W, H);
-  const bob = Math.sin(performance.now() / 400) * 6;
-  text('КРУГЛЯКИ', W / 2, 150 + bob, 104, '#ffe066');
-  text('Бои шариков с улучшениями', W / 2, 232, 24, 'rgba(255,255,255,.8)', 'center', 'normal');
-  ctx.font = '15px Verdana, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.6)';
-  const help = isTouch
-    ? ['◀ ▶ — ходьба, ▲ — прыжок, ◯ — щит, касание справа — прицел и огонь']
-    : ['A/D — ходьба, W/Пробел — прыжок, мышь — прицел, ЛКМ — огонь, ПКМ/Shift — щит',
-       'До 4 игроков: боты, стрелки и геймпады. Шарики одного цвета — одна команда.',
-       'Проигравшие раунд выбирают карту улучшения. Побеждает тот, кто первым выиграет 5 раундов.'];
-  help.forEach((s, i) => ctx.fillText(s, W / 2, 620 + i * 24));
 }
 function drawButtons() {
   for (const b of game.ui) {
@@ -2156,7 +2277,10 @@ wsEl.addEventListener('click', e => {
 
 // ---------- онлайн по коду комнаты: хост и до 3 гостей (WebRTC через PeerJS) ----------
 const codeEl = document.getElementById('code');
+const shareField = document.getElementById('room-copy');
 const PEER_PREFIX = 'sharoboy-v2-';
+const ROOM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ROOM_PATTERN = new RegExp(`^[${ROOM_ALPHABET}]{5}$`);
 function peerOpts() {
   // ?peer=host:port — свой сервер знакомства (для тестов), иначе бесплатный облачный PeerJS
   const q = new URLSearchParams(location.search).get('peer');
@@ -2164,16 +2288,46 @@ function peerOpts() {
   const [host, port] = q.split(':');
   return { debug: 0, host, port: +port || 9000, path: '/', secure: false };
 }
-function codeInput(show) {
-  codeEl.style.display = show ? 'block' : 'none';
-  if (show) { codeEl.value = ''; setTimeout(() => codeEl.focus(), 50); } else codeEl.blur();
+function codeInput(show, prefill = '') {
+  codeEl.hidden = !show;
+  if (show) {
+    codeEl.value = prefill;
+    requestAnimationFrame(() => { if (!codeEl.hidden && !isTouch) codeEl.focus(); });
+  } else codeEl.blur();
 }
 codeEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); netJoin(codeEl.value); } });
-function genCode() { const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)]; return s; }
+function genCode() { let s = ''; for (let i = 0; i < 5; i++) s += pick(ROOM_ALPHABET); return s; }
+function goToJoin(code = '') {
+  netClose(); game.lobby = 'join'; net.status = ''; codeInput(true, code);
+}
+function openInvite(fragment) {
+  const code = new URLSearchParams(String(fragment || '').replace(/^#/, '')).get('room')?.toUpperCase();
+  if (!ROOM_PATTERN.test(code || '') || net.role || game.scene !== 'menu' || game.lobby === 'joining') return;
+  goToJoin(code);
+}
+async function shareRoom(action) {
+  const peer = net.peer, code = net.code;
+  if (!peer?.open || game.lobby !== 'host') return;
+  const link = window.KRRoom.inviteLink(code);
+  const value = action === 'code' ? code : link;
+  shareField.hidden = true;
+  try {
+    const success = action === 'share' ? await window.KRRoom.share(link) : await window.KRRoom.copy(value);
+    if (peer !== net.peer || game.lobby !== 'host') return;
+    if (success) {
+      if (action !== 'share') net.status = action === 'code' ? 'Код скопирован' : 'Ссылка скопирована';
+      return;
+    }
+  } catch (e) { if (e?.name === 'AbortError') return; }
+  if (peer !== net.peer || game.lobby !== 'host') return;
+  shareField.value = value; shareField.hidden = false; shareField.focus(); shareField.select();
+  net.status = action === 'code' ? 'Скопируй выделенный код' : 'Скопируй выделенную ссылку';
+}
 function netAvailable() { if (window.Peer) return true; net.status = 'Онлайн недоступен: не загрузился модуль связи'; return false; }
 function netClose() {
   const conns = [net.conn, ...(net.guests || []).map(g => g.conn)], pr = net.peer;
   Object.assign(net, { conn: null, peer: null, role: null, guests: [], ev: [], started: false, me: 0, lobbyNames: [] });
+  shareField.hidden = true;
   for (const c of conns) try { c && c.close(); } catch (e) {}
   try { pr && pr.destroy(); } catch (e) {}
 }
@@ -2192,7 +2346,7 @@ function netHost() {
   Object.assign(net, { role: 'host', code: genCode(), guests: [], started: false, status: 'Подключаемся к серверу…' });
   game.lobby = 'host';
   const peer = net.peer = new Peer(PEER_PREFIX + net.code, peerOpts());
-  peer.on('open', () => { net.status = 'Ждём друзей (до 3). Отправь им этот код'; });
+  peer.on('open', () => { if (net.peer === peer) net.status = 'Ждём друзей. Можно пригласить до трёх игроков.'; });
   peer.on('connection', c => {
     if (net.started || net.guests.length >= 3) { c.on('open', () => { safeSend(c, { t: 'full' }); setTimeout(() => c.close(), 400); }); return; }
     const g = { conn: c, look: null, ready: false, lastRecv: performance.now(), player: null };
@@ -2203,6 +2357,7 @@ function netHost() {
   });
   peer.on('disconnected', () => { if (!net.started && net.peer) try { net.peer.reconnect(); } catch (e) {} });
   peer.on('error', e => {
+    if (net.peer !== peer) return;
     if (e.type === 'unavailable-id') { netHost(); return; }
     if (!net.started) net.status = 'Ошибка связи: ' + e.type;
   });
@@ -2252,24 +2407,30 @@ function remoteInput(p) {
 function netJoin(code) {
   if (!netAvailable()) return;
   code = String(code || '').trim().toUpperCase();
-  if (code.length !== 5) { net.status = 'Код — 5 символов'; return; }
+  if (!ROOM_PATTERN.test(code)) { net.status = 'Проверь код комнаты. В нём 5 символов: латинские буквы или цифры.'; return; }
   netClose(); codeInput(false);
   game.lobby = 'joining'; net.code = code; net.status = 'Подключаемся к комнате ' + code + '…';
   const peer = net.peer = new Peer(peerOpts());
+  const retry = message => {
+    if (net.peer !== peer || net.role) return;
+    goToJoin(code); net.status = message;
+  };
   peer.on('open', () => {
+    if (net.peer !== peer) return;
     const c = net.conn = peer.connect(PEER_PREFIX + code, { serialization: 'json' });
     c.on('open', () => {
+      if (net.conn !== c) return;
       net.role = 'guest'; net.lastRecv = performance.now(); game.lobby = 'waiting';
       net.send = m => safeSend(c, m);
       net.send({ t: 'hello', look: profile });
     });
     c.on('data', onGuestData);
-    c.on('close', () => netLost()); c.on('error', () => netLost());
-    setTimeout(() => { if (game.lobby === 'joining' && !net.role) net.status = 'Не получается связаться. Проверь код или попробуй другую сеть'; }, 12000);
+    c.on('close', () => { if (net.conn === c) netLost(); });
+    c.on('error', () => { if (net.conn === c && net.role) netLost(); else retry('Не получается связаться. Проверь код или попробуй другую сеть.'); });
   });
+  setTimeout(() => retry('Не получается связаться. Проверь код или попробуй другую сеть.'), 12000);
   peer.on('error', e => {
-    if (net.role) return;
-    net.status = e.type === 'peer-unavailable' ? 'Комната ' + code + ' не найдена' : 'Ошибка связи: ' + e.type;
+    retry(e.type === 'peer-unavailable' ? 'Комната ' + code + ' не найдена' : 'Не удалось подключиться к комнате. Попробуй ещё раз.');
   });
 }
 function onGuestData(m) {
@@ -2388,42 +2549,81 @@ function guestUpdate(dt) {
   }
   if (game.phase === 'pick') updatePick(dt);
 }
-function drawLobby() {
-  ctx.fillStyle = 'rgba(8,10,25,.7)'; ctx.fillRect(0, 0, W, H);
-  if (game.lobby === 'local') { drawLocalSetup(); return; }
-  text('Онлайн с друзьями', W / 2, 100, 56, '#ffe066');
-  const status = (y, col = 'rgba(255,255,255,.8)') => net.status && text(net.status, W / 2, y, 21, col, 'center', 'normal');
+const menuPanel = document.getElementById('menu-panel');
+const menuTitle = document.getElementById('menu-title');
+const menuDescription = document.getElementById('menu-description');
+const menuStatus = document.getElementById('menu-status');
+const menuActions = document.getElementById('menu-actions');
+const roomNumber = document.getElementById('room-number');
+let menuSignature = '';
+function onlineMenu() {
+  netClose(); codeInput(false); net.status = ''; game.lobby = 'choose';
+}
+function nextArenaMode() {
+  const modes = Object.keys(ARENA_MODES);
+  game.arenaMode = modes[(modes.indexOf(game.arenaMode) + 1) % modes.length];
+  try { localStorage.setItem('sharoboy_arena', game.arenaMode); } catch (e) {}
+}
+function syncMenu() {
+  menuPanel.hidden = game.scene !== 'menu' || game.lobby === 'local';
+  if (menuPanel.hidden) { menuSignature = ''; return; }
+  let title = 'Кругляки', description = 'Бои шариков с улучшениями', status = '', room = '', actions;
   if (game.lobby === 'choose') {
-    text('Создай комнату и отправь код друзьям (до 3), или введи код друга', W / 2, 190, 21, 'rgba(255,255,255,.8)', 'center', 'normal');
-    status(560, '#ff9b7a');
+    title = 'Онлайн с друзьями'; description = 'Создай комнату или введи код друга.'; status = net.status;
+    actions = [['Создать комнату', netHost, true], ['Войти по коду', () => goToJoin()], ['Назад', netLeave]];
   } else if (game.lobby === 'host') {
-    text('Код комнаты', W / 2, 168, 22, 'rgba(255,255,255,.7)', 'center', 'normal');
-    ctx.fillStyle = 'rgba(255,255,255,.1)'; rr(W / 2 - 190, 192, 380, 96, 22); ctx.fill();
-    text(net.peer && net.peer.open ? net.code.split('').join(' ') : '· · ·', W / 2, 242, 64, '#fff');
-    status(316);
-    const names = [profile.name + ' (хост)'].concat(net.guests.filter(g => g.ready).map(g => g.look ? g.look.name : 'Игрок'));
-    for (let i = 0; i < 4; i++) {
-      const x = W / 2 - 330 + i * 165;
-      ctx.fillStyle = 'rgba(255,255,255,.07)'; rr(x, 340, 155, 44, 12); ctx.fill();
-      text(names[i] || (net.fillBots ? 'бот' : 'пусто'), x + 77, 362, 16, names[i] ? '#fff' : 'rgba(255,255,255,.4)', 'center', names[i] ? 'bold' : 'normal');
-    }
+    const ready = Boolean(net.peer?.open), guests = net.guests.filter(g => g.ready);
+    title = 'Комната для друзей'; room = ready ? net.code : '···'; status = net.status;
+    description = [profile.name + ' (хост)', ...guests.map(g => g.look?.name || 'Игрок')].join(', ');
+    actions = [['Скопировать код', () => shareRoom('code'), true, !ready],
+      ['Поделиться приглашением', () => shareRoom('share'), false, !ready],
+      ['Скопировать ссылку', () => shareRoom('link'), false, !ready],
+      [guests.length ? 'Начать бой' : 'Начать бой, когда подключится друг', hostStart, true, !guests.length],
+      ['Боты: ' + (net.fillBots ? 'да' : 'нет'), () => { net.fillBots = !net.fillBots; }],
+      ['Урон по своим: ' + (game.ff ? 'вкл' : 'выкл'), () => { game.ff = !game.ff; }], ['Закрыть комнату', onlineMenu]];
   } else if (game.lobby === 'join') {
-    text('Введи код комнаты от друга', W / 2, 220, 24, 'rgba(255,255,255,.8)', 'center', 'normal');
-    status(380, '#ff9b7a');
+    title = 'Вход в комнату'; description = 'Введи код комнаты от друга.'; status = net.status;
+    actions = [['Подключиться', () => netJoin(codeEl.value), true], ['Назад', onlineMenu]];
   } else if (game.lobby === 'joining') {
-    status(330);
+    title = 'Вход в комнату'; description = net.status; actions = [['Отмена', onlineMenu]];
   } else if (game.lobby === 'waiting') {
-    text('Подключено к комнате ' + net.code, W / 2, 230, 30, '#9cf0b8');
-    text('Ждём, пока хост начнёт бой…', W / 2, 280, 22, 'rgba(255,255,255,.8)', 'center', 'normal');
-    (net.lobbyNames || []).forEach((n, i) => text(n + (i === 0 ? ' (хост)' : ''), W / 2, 340 + i * 30, 19, '#fff', 'center', 'normal'));
+    title = 'Комната ' + net.code; description = 'Ждём, пока хост начнёт бой.'; status = net.lobbyNames.join(', ');
+    actions = [['Выйти из комнаты', onlineMenu]];
+  } else if (game.menuMore) {
+    title = 'Режимы и настройки'; description = '';
+    actions = [['Локальный бой и команды', openLocal, true], ['Мой шарик', () => openWorkshop('look', 'menu')],
+      ['Мастерская', () => openWorkshop()], ['Арены: ' + ARENA_MODES[game.arenaMode], nextArenaMode],
+      ['Звуки: ' + volText('s'), () => audio.nextVol('s')],
+      ['Музыка: ' + volText('m'), () => audio.nextVol('m')],
+      ['Бот: ' + BOT[game.diff].name, () => { const levels = Object.keys(BOT); game.diff = levels[(levels.indexOf(game.diff) + 1) % levels.length]; }],
+      ['Тренировка', startTraining], ['Назад', () => { game.menuMore = false; }]];
+  } else if (trainingDone) {
+    actions = [['Бой с ботом', () => newMatch('solo'), true], ['Онлайн с друзьями', onlineMenu],
+      ['Режимы и настройки', () => { game.menuMore = true; }]];
+  } else {
+    description = 'Освой управление на тренировочной арене.';
+    actions = [['Начать тренировку', startTraining, true]];
   }
-  ctx.font = '15px Verdana, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.5)';
-  ctx.fillText('Тот, кто создал комнату, — хост: бой считается у него. Шарики одного цвета — одна команда.', W / 2, 668);
+  for (const [el, value] of [[menuTitle, title], [menuDescription, description], [menuStatus, status], [roomNumber, room]]) {
+    if (el.textContent !== value) el.textContent = value;
+    el.hidden = !value;
+  }
+  const signature = JSON.stringify([game.lobby, game.menuMore, actions.map(([label, , primary, disabled]) => [label, primary, disabled])]);
+  if (signature === menuSignature) return;
+  menuSignature = signature;
+  const focused = [...menuActions.children].indexOf(document.activeElement);
+  menuActions.replaceChildren(...actions.map(([label, run, primary, disabled]) => {
+    const b = panelButton(label, run, primary); b.disabled = Boolean(disabled); return b;
+  }));
+  if (game.lobby === 'host' || game.menuMore) menuActions.children[focused]?.focus();
 }
 
 // ---------- старт ----------
 profile = loadProfile();
 newMatch('demo');
+openInvite(location.hash);
+addEventListener('hashchange', () => openInvite(location.hash));
+window.KRRoom.onInvite?.(openInvite);
 YA.init();
 requestAnimationFrame(t => { lastT = t; frame(t); });
 window.__game = { game, net, CARDS, LEVELS, audio, YA, get players() { return players; }, get bullets() { return bullets; }, get props() { return props; }, newMatch, choose, arenaLevel, sanitizeArena, genLevel };

@@ -40,4 +40,26 @@
   // Вне ВК/ОК мост не отвечает — ждём не дольше 3 с, дальше игра идёт без рекламы.
   const init = B ? Promise.race([B.send('VKWebAppInit').then(() => { ready = true; }).catch(() => {}), new Promise(r => setTimeout(r, 3000))]) : Promise.resolve();
   window.YaGames = { init: () => init.then(() => sdk) };
+  window.KRRoom = {
+    inviteLink: code => `https://vk.com/app54883649#room=${code}`,
+    async copy(text) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
+      if (ready && B.supports('VKWebAppCopyText')) {
+        try { return (await B.send('VKWebAppCopyText', { text })).result === true; } catch (e) {}
+      }
+      return false;
+    },
+    async share(link) {
+      if (ready && B.supports('VKWebAppShare')) {
+        await B.send('VKWebAppShare', { link }); return true;
+      }
+      if (navigator.share) { await navigator.share({ title: 'Кругляки', url: link }); return true; }
+      return false;
+    },
+    onInvite(handler) {
+      B?.subscribe(({ detail }) => {
+        if (detail.type === 'VKWebAppChangeFragment') handler(detail.data?.location);
+      });
+    },
+  };
 })();
