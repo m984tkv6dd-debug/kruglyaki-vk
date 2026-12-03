@@ -75,7 +75,7 @@
         let shown = false, paused = false;
         try {
           const ad = sdk && sdk.ads.fullscreen;
-          if (ad && ad.isSupported && await ad.canShow()) {
+          if (ad && ad.isSupported && await ad.canShow() && !document.hidden) {
             paused = true; emit('game_api_pause'); callbacks.onOpen && callbacks.onOpen();
             const result = await ad.show(); shown = !!result.rendered;
           }

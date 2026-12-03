@@ -299,8 +299,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // ---------- Pikabu Games SDK ----------
+const FULLSCREEN_FIRST_DELAY = 45_000;
+const FULLSCREEN_COOLDOWN = 120_000;
+const FULLSCREEN_RETRY_DELAY = 15_000;
+const sessionStartedAt = performance.now();
 const YA = {
-  sdk: null, gp: false,
+  sdk: null, gp: false, lastFullscreen: -Infinity, lastFullscreenAttempt: -Infinity,
   async init() {
     try {
       if (window.KRPikabu) {
@@ -315,13 +319,20 @@ const YA = {
     if (on === this.gp) return; this.gp = on;
     try { if (this.sdk) on ? this.sdk.features.GameplayAPI.start() : this.sdk.features.GameplayAPI.stop(); } catch (e) {}
   },
-  // реклама не чаще раза в 3 минуты и не раньше чем через 3 минуты после запуска
-  adGap: 180000, lastAd: performance.now(),
   showAd(cb) {
-    if (!this.sdk || performance.now() - this.lastAd < this.adGap) { cb(); return; }
-    this.lastAd = performance.now();
+    const now = performance.now();
+    if (!this.sdk || document.hidden || now - sessionStartedAt < FULLSCREEN_FIRST_DELAY ||
+        now - this.lastFullscreen < FULLSCREEN_COOLDOWN || now - this.lastFullscreenAttempt < FULLSCREEN_RETRY_DELAY) {
+      cb(); return;
+    }
+    this.lastFullscreenAttempt = now;
     let done = false;
-    const fin = () => { if (done) return; done = true; audio.adMute = false; audio.setMute(); game.sdkPause = false; cb(); };
+    const fin = shown => {
+      if (done) return;
+      done = true;
+      if (shown === true) this.lastFullscreen = performance.now();
+      audio.adMute = false; audio.setMute(); game.sdkPause = false; cb();
+    };
     try {
       this.sdk.adv.showFullscreenAdv({ callbacks: {
         onOpen: () => { audio.adMute = true; audio.setMute(); game.sdkPause = true; },
@@ -1263,7 +1274,7 @@ let lastT = performance.now();
 function frame(t) {
   let dt = Math.min(.033, (t - lastT) / 1000); lastT = t;
   pads.poll();
-  if (game.scene === 'game' && pads.cur.some((c, i) => c && pads.edge(i, 'st')) && game.phase !== 'matchEnd') game.paused = !game.paused;
+  if (game.scene === 'game' && game.phase !== 'adWait' && game.phase !== 'matchEnd' && pads.cur.some((c, i) => c && pads.edge(i, 'st'))) game.paused = !game.paused;
   update(dt); draw(); window.KRPikabu.ready();
   if (net.role) netTick(t);
   pressed.clear(); touchPressed.clear(); mouse.clicked = false; mouse.rightPressed = false;
@@ -1272,6 +1283,7 @@ function frame(t) {
 }
 
 function update(dt) {
+  if (game.phase === 'adWait') return;
   // глобальные клавиши
   if (pressed.has('KeyM')) { audio.muted = !audio.muted; audio.setMute(); }
   if (game.scene === 'game' && (pressed.has('Escape') || pressed.has('KeyP') || touchPressed.has('pause')) && game.phase !== 'matchEnd') game.paused = !game.paused;
@@ -1380,7 +1392,7 @@ function buildUI() {
     button(W / 2 - 170, 300, 340, 64, 'Продолжить', () => { game.paused = false; }, true);
     button(W / 2 - 170, 380, 166, 56, 'Звуки: ' + volText('s'), () => audio.nextVol('s'));
     button(W / 2 + 4, 380, 166, 56, 'Музыка: ' + volText('m'), () => audio.nextVol('m'));
-    button(W / 2 - 170, 452, 340, 56, net.role ? 'Выйти из онлайна' : 'В главное меню', () => { if (net.role) netLeave(); else YA.showAd(() => newMatch('demo')); });
+    button(W / 2 - 170, 452, 340, 56, net.role ? 'Выйти из онлайна' : 'В главное меню', () => { if (net.role) netLeave(); else newMatch('demo'); });
   } else if (game.scene === 'game' && game.phase === 'pick' && !net.role && game.picker && !game.picker.bot && !game.picker.remote && game.rerolled !== game.pickSeq && YA.canReward() && game.t > .45) {
     button(W / 2 - 200, 610, 400, 52, '▶ Другие карты за рекламу', () => {
       const seq = game.pickSeq;
@@ -1393,9 +1405,9 @@ function buildUI() {
     button(W / 2 - 190, 478, 380, 56, 'Закончить: новый матч', hostStart);
     button(W / 2 - 190, 546, 380, 56, 'Выйти из онлайна', netLeave);
   } else if (game.phase === 'matchEnd' && game.t > .8) {
-    button(W / 2 - 190, 400, 380, 64, 'Играть дальше (до ' + (game.target + WIN_ROUNDS) + ')', () => { YA.showAd(continueMatch); }, true);
-    button(W / 2 - 190, 478, 380, 56, 'Закончить: новый матч', () => { const m = game.mode, sl = game.lastSlots, lv = game.testArena ? game.levels : null; YA.showAd(() => newMatch(m, lv ? { slots: sl, levels: lv } : { slots: sl })); });
-    button(W / 2 - 190, 546, 380, 56, 'В главное меню', () => { YA.showAd(() => newMatch('demo')); });
+    button(W / 2 - 190, 400, 380, 64, 'Играть дальше (до ' + (game.target + WIN_ROUNDS) + ')', continueMatch, true);
+    button(W / 2 - 190, 478, 380, 56, 'Закончить: новый матч', () => { newMatch(game.mode, game.testArena ? { slots: game.lastSlots, levels: game.levels } : { slots: game.lastSlots }); });
+    button(W / 2 - 190, 546, 380, 56, 'В главное меню', () => newMatch('demo'));
   }
 }
 // Enter в меню = первая кнопка
